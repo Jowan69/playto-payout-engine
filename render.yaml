@@ -1,0 +1,92 @@
+# Render blueprint — provisions the backend, worker, beat, Postgres, and Redis
+# all in one shot. Frontend is hosted as a static site that points at the
+# backend service URL.
+#
+# Deploy:
+#   1. Push this repo to GitHub.
+#   2. In Render: New > Blueprint > pick this repo. Click apply.
+#   3. After provisioning, set VITE_API_BASE on the frontend static site to
+#      the backend URL (Render will surface it in the dashboard).
+
+databases:
+  - name: playto-db
+    databaseName: playto
+    user: playto
+    plan: free
+
+services:
+  - type: redis
+    name: playto-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: playto-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: "*"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: playto-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: playto-redis
+          property: connectionString
+    healthCheckPath: /health
+
+  - type: worker
+    name: playto-worker
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerCommand: celery -A playto worker --loglevel=info
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: playto-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: playto-redis
+          property: connectionString
+
+  - type: worker
+    name: playto-beat
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerCommand: celery -A playto beat --loglevel=info
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: playto-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: playto-redis
+          property: connectionString
+
+  - type: web
+    name: playto-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE
+        sync: false  # set this after backend deploys, then redeploy frontend
