@@ -57,6 +57,10 @@ function App() {
     if (!merchantId) return;
     setLoading(true);
     try {
+      // Drive the payout lifecycle. In production (Render), Celery beat does
+      // this on a fixed schedule and this call is a harmless no-op.
+      await api.tick().catch(() => {});
+
       const [meData, payoutList] = await Promise.all([
         api.getMe(merchantId),
         api.listPayouts(merchantId),

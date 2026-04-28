@@ -127,6 +127,11 @@ def run_settlement_attempt(payout_id: str):
         attempt_number = payout.attempts
 
     # === Simulate the bank OUTSIDE the lock. ===
+    # Artificial delay so the dashboard's 3-second poll can show the
+    # intermediate "processing" state. Disable in tests via the env var.
+    import os, time
+    if os.environ.get("PAYOUT_SETTLEMENT_DELAY_SECONDS"):
+        time.sleep(float(os.environ["PAYOUT_SETTLEMENT_DELAY_SECONDS"]))
     roll = random.random()
     if roll < 0.70:
         outcome = "completed"

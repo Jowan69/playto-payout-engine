@@ -83,8 +83,6 @@ class PayoutListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Validate body up front so a malformed request doesn't burn an
-        # idempotency key on a guaranteed-fail.
         serializer = PayoutCreateSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(
@@ -95,9 +93,6 @@ class PayoutListCreateView(APIView):
         validated = serializer.validated_data
 
         def work():
-            # Imported lazily because services.create_payout opens a transaction
-            # via @transaction.atomic; we keep it inside the idempotency
-            # transaction (Django wraps it as a savepoint).
             from .services import create_payout
 
             try:
@@ -166,3 +161,19 @@ class LedgerView(APIView):
         merchant = get_merchant_from_request(request)
         entries = merchant.ledger_entries.all()[:100]
         return Response(LedgerEntrySerializer(entries, many=True).data)
+
+
+class TickView(APIView):
+    """
+    Drives one settlement pass. Intended to be called by the dashboard's
+    poll loop when running in CELERY_TASK_ALWAYS_EAGER mode (no Celery
+    beat scheduler). In production, Celery beat handles this automatically
+    on a fixed schedule and this endpoint is unused.
+    """
+
+    def post(self, _request):
+        from .tasks import kick_off_pending_payouts, sweep_stuck_payouts
+
+        kick_off_pending_payouts()
+        sweep_stuck_payouts()
+        return Response({"status": "ticked"})

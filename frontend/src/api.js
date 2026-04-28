@@ -45,6 +45,7 @@ export const api = {
       body,
       idempotencyKey,
     }),
+ tick: () => request("/api/v1/_tick", { method: "POST" }).then((r) => r.data),
 };
 
 export function formatRupees(paise) {
